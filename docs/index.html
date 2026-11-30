@@ -1,0 +1,1438 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Factorial Oracle | Benchmark and PennyLane audit</title>
+<style>
+:root{color-scheme:light;--ink:#182c32;--accent:#00675d;--line:#ccd5cc;--paper:#faf9f3}*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:1rem/1.6 "Source Sans 3",system-ui,sans-serif}main,header,nav{max-width:59rem;margin:auto;padding:1rem clamp(1rem,4vw,3rem)}header{padding-top:3.5rem}header p{max-width:45rem}a{color:var(--accent);text-underline-offset:.18em}nav{display:flex;gap:1.3rem;flex-wrap:wrap;border-block:1px solid var(--line)}h1,h2{font-family:"Source Serif 4",Georgia,serif;font-weight:500;line-height:1.12}h1{font-size:clamp(2.5rem,6vw,4.6rem);margin:.5rem 0}h2{font-size:2rem;margin:2.5rem 0 .6rem}.kicker,caption{font-size:.84rem;font-weight:650;color:var(--accent)}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;text-align:left}caption{text-align:left;padding:.6rem 0}th,td{padding:.48rem .6rem;border-bottom:1px solid var(--line)}.scroll{overflow:auto}figure{margin:1rem 0}figcaption{font-size:.9rem}details{margin:1rem 0}summary{cursor:pointer;font-weight:650;color:var(--accent)}pre{overflow:auto;padding:1rem;background:#eaf0e9;line-height:1.4;font-size:.86rem}code{overflow-wrap:anywhere}li{margin:.4rem 0}.plot{display:flex;height:5rem;align-items:flex-end;border-bottom:1px solid var(--ink);background:#edf1e9}.plot i{flex:1;background:var(--accent)}footer{border-top:1px solid var(--line);margin:2.5rem 0 1rem;padding-top:1rem}@media print{nav{display:none}details{break-inside:avoid}}
+</style></head><body><header><div class="kicker">Robin Miller’s Factorial Oracle · 30 November 2026</div>
+<h1>Finding the first factor</h1><p>A two-machine benchmark of the factorial block search, with an independent PennyLane simulation of the viewer’s first period drop.</p></header>
+<nav aria-label="Audit contents"><a href="#timings">CPU timings</a><a href="#periods">Period readout</a><a href="#lean">Lean coverage</a><a href="#replay">Reproduce</a></nav>
+<main><section id="timings"><h2>The timing gain reproduced on Nucleus</h2>
+<p>For <strong>N = 13,000,001,010,000,007</strong>, both methods returned the least prime factor <strong>100,000,007</strong>. The cofactor is 130,000,001. Shifted factorial blocks beat odd trial division in three of three paired rounds on Nucleus, with a <strong>1.31× ratio of medians</strong>. The earlier Windows run measured 1.08× on the same input. These six pairs measure one semiprime. They do not establish a crossover size or a complexity bound.</p>
+<div class="scroll"><table><caption>First-factor latency in milliseconds, all preprocessing included</caption><thead><tr><th>Machine · round</th><th>Odd trial</th><th>Shifted blocks</th><th>Execution order</th></tr></thead><tbody>
+<tr><th>Windows · 1</th><td>1532.865</td><td>2231.251</td><td>Trial first</td></tr>
+<tr><th>Windows · 2</th><td>4223.615</td><td>4169.288</td><td>Blocks first</td></tr>
+<tr><th>Windows · 3</th><td>4104.468</td><td>3784.731</td><td>Trial first</td></tr>
+<tr><th>Nucleus · 1</th><td>1584.406</td><td>1213.070</td><td>Trial first</td></tr>
+<tr><th>Nucleus · 2</th><td>1620.726</td><td>1229.599</td><td>Blocks first</td></tr>
+<tr><th>Nucleus · 3</th><td>1611.657</td><td>1228.830</td><td>Trial first</td></tr>
+</tbody></table></div>
+<p>Windows medians were 4,104.468 and 3,784.731 ms. Nucleus medians were 1,611.657 and 1,228.830 ms, respectively. Each single-thread Python method had one warmup at 10,007². We alternated which method ran first and verified every returned label outside its timed call. Windows used Python 3.14.0 and Nucleus used Python 3.12.3 on x86-64 Linux. The Nucleus timings measure ordinary integer arithmetic in the PennyLane worker. Circuit construction and simulation are a separate experiment.</p>
+<p>Odd trial division checks 2 and then successive odd integers. The block method uses multipoint polynomial evaluation to compute products of consecutive integers modulo N through ⌊√N⌋. A block whose product is coprime to N can be skipped. Scanning the first noncoprime block in order finds the earliest noncoprime integer, including when the block gcd equals N. This integer must be prime because any smaller prime dividing it and N would have appeared earlier. <a href="https://arxiv.org/abs/1201.2116">Background on classical factorial blocking</a>.</p></section>
+<section id="periods"><h2>Reading the Oracle in PennyLane</h2><p>On shell 15, the first shortened orbit appears at stride index 3. Adding 3! = 6 repeatedly visits 0, 6, 12, 3, 9, and then 0. The orbit length is 5, giving 15/5 = 3. The same phase-estimation circuit also reads the multiplicative period for Shor’s base 2. Starting at 1 produces 1, 2, 4, 8, and then 1. Its period 4 yields gcd(2² − 1, 15) = 3 and gcd(2² + 1, 15) = 5.</p>
+<div class="scroll"><table><caption>Eight phase qubits, four work qubits, 256 output bins per circuit</caption><thead><tr><th>Orbit step mod 15</th><th>Exact period</th><th>Example peak bin</th><th>Single-read recovery</th></tr></thead><tbody><tr><th>add 1!</th><td>15</td><td>239/256</td><td>50.27%</td></tr>
+<tr><th>add 2!</th><td>15</td><td>17/256</td><td>50.27%</td></tr>
+<tr><th>add 3!</th><td>5</td><td>51/256</td><td>75.31%</td></tr>
+<tr><th>multiply by 2</th><td>4</td><td>64/256</td><td>50.00%</td></tr></tbody></table></div>
+<p>PennyLane 0.45.1 used analytic probabilities on the <code>default.qubit</code> classical simulator. For each bin j, we rounded j/256 to the nearest fraction of denominator at most 15 and summed the probabilities of bins recovering the full period. Reduced denominators can give only a divisor of the period. The percentages give exact-simulator predictions up to floating-point error, without sampling or retries.</p>
+<figure><div class="plot" role="img" aria-label="Oracle at stride index 3. Probability peaks near phases zero, one fifth, two fifths, three fifths and four fifths."><i style="height:96.006%"></i><i style="height:0.006%"></i><i style="height:0.006%"></i><i style="height:0.006%"></i><i style="height:0.006%"></i><i style="height:0.006%"></i><i style="height:0.006%"></i><i style="height:0.006%"></i><i style="height:0.006%"></i><i style="height:0.006%"></i><i style="height:0.006%"></i><i style="height:0.006%"></i><i style="height:0.006%"></i><i style="height:0.007%"></i><i style="height:0.007%"></i><i style="height:0.007%"></i><i style="height:0.007%"></i><i style="height:0.007%"></i><i style="height:0.007%"></i><i style="height:0.007%"></i><i style="height:0.008%"></i><i style="height:0.008%"></i><i style="height:0.008%"></i><i style="height:0.008%"></i><i style="height:0.009%"></i><i style="height:0.009%"></i><i style="height:0.010%"></i><i style="height:0.010%"></i><i style="height:0.011%"></i><i style="height:0.011%"></i><i style="height:0.012%"></i><i style="height:0.013%"></i><i style="height:0.014%"></i><i style="height:0.015%"></i><i style="height:0.016%"></i><i style="height:0.017%"></i><i style="height:0.019%"></i><i style="height:0.021%"></i><i style="height:0.024%"></i><i style="height:0.027%"></i><i style="height:0.032%"></i><i style="height:0.037%"></i><i style="height:0.045%"></i><i style="height:0.055%"></i><i style="height:0.070%"></i><i style="height:0.093%"></i><i style="height:0.130%"></i><i style="height:0.196%"></i><i style="height:0.334%"></i><i style="height:0.700%"></i><i style="height:2.340%"></i><i style="height:84.019%"></i><i style="height:5.257%"></i><i style="height:1.043%"></i><i style="height:0.435%"></i><i style="height:0.239%"></i><i style="height:0.153%"></i><i style="height:0.107%"></i><i style="height:0.080%"></i><i style="height:0.063%"></i><i style="height:0.051%"></i><i style="height:0.043%"></i><i style="height:0.037%"></i><i style="height:0.033%"></i><i style="height:0.029%"></i><i style="height:0.027%"></i><i style="height:0.025%"></i><i style="height:0.023%"></i><i style="height:0.022%"></i><i style="height:0.021%"></i><i style="height:0.021%"></i><i style="height:0.020%"></i><i style="height:0.020%"></i><i style="height:0.020%"></i><i style="height:0.020%"></i><i style="height:0.021%"></i><i style="height:0.021%"></i><i style="height:0.022%"></i><i style="height:0.023%"></i><i style="height:0.024%"></i><i style="height:0.025%"></i><i style="height:0.026%"></i><i style="height:0.028%"></i><i style="height:0.030%"></i><i style="height:0.033%"></i><i style="height:0.036%"></i><i style="height:0.039%"></i><i style="height:0.043%"></i><i style="height:0.049%"></i><i style="height:0.055%"></i><i style="height:0.063%"></i><i style="height:0.074%"></i><i style="height:0.087%"></i><i style="height:0.106%"></i><i style="height:0.131%"></i><i style="height:0.167%"></i><i style="height:0.221%"></i><i style="height:0.308%"></i><i style="height:0.460%"></i><i style="height:0.767%"></i><i style="height:1.534%"></i><i style="height:4.495%"></i><i style="height:54.994%"></i><i style="height:24.445%"></i><i style="height:3.443%"></i><i style="height:1.308%"></i><i style="height:0.686%"></i><i style="height:0.423%"></i><i style="height:0.288%"></i><i style="height:0.209%"></i><i style="height:0.160%"></i><i style="height:0.126%"></i><i style="height:0.103%"></i><i style="height:0.086%"></i><i style="height:0.074%"></i><i style="height:0.064%"></i><i style="height:0.056%"></i><i style="height:0.050%"></i><i style="height:0.046%"></i><i style="height:0.042%"></i><i style="height:0.039%"></i><i style="height:0.036%"></i><i style="height:0.034%"></i><i style="height:0.033%"></i><i style="height:0.031%"></i><i style="height:0.030%"></i><i style="height:0.030%"></i><i style="height:0.029%"></i><i style="height:0.029%"></i><i style="height:0.029%"></i><i style="height:0.030%"></i><i style="height:0.030%"></i><i style="height:0.031%"></i><i style="height:0.033%"></i><i style="height:0.034%"></i><i style="height:0.036%"></i><i style="height:0.039%"></i><i style="height:0.042%"></i><i style="height:0.046%"></i><i style="height:0.050%"></i><i style="height:0.056%"></i><i style="height:0.064%"></i><i style="height:0.074%"></i><i style="height:0.086%"></i><i style="height:0.103%"></i><i style="height:0.126%"></i><i style="height:0.160%"></i><i style="height:0.209%"></i><i style="height:0.288%"></i><i style="height:0.423%"></i><i style="height:0.686%"></i><i style="height:1.308%"></i><i style="height:3.443%"></i><i style="height:24.445%"></i><i style="height:54.994%"></i><i style="height:4.495%"></i><i style="height:1.534%"></i><i style="height:0.767%"></i><i style="height:0.460%"></i><i style="height:0.308%"></i><i style="height:0.221%"></i><i style="height:0.167%"></i><i style="height:0.131%"></i><i style="height:0.106%"></i><i style="height:0.087%"></i><i style="height:0.074%"></i><i style="height:0.063%"></i><i style="height:0.055%"></i><i style="height:0.049%"></i><i style="height:0.043%"></i><i style="height:0.039%"></i><i style="height:0.036%"></i><i style="height:0.033%"></i><i style="height:0.030%"></i><i style="height:0.028%"></i><i style="height:0.026%"></i><i style="height:0.025%"></i><i style="height:0.024%"></i><i style="height:0.023%"></i><i style="height:0.022%"></i><i style="height:0.021%"></i><i style="height:0.021%"></i><i style="height:0.020%"></i><i style="height:0.020%"></i><i style="height:0.020%"></i><i style="height:0.020%"></i><i style="height:0.021%"></i><i style="height:0.021%"></i><i style="height:0.022%"></i><i style="height:0.023%"></i><i style="height:0.025%"></i><i style="height:0.027%"></i><i style="height:0.029%"></i><i style="height:0.033%"></i><i style="height:0.037%"></i><i style="height:0.043%"></i><i style="height:0.051%"></i><i style="height:0.063%"></i><i style="height:0.080%"></i><i style="height:0.107%"></i><i style="height:0.153%"></i><i style="height:0.239%"></i><i style="height:0.435%"></i><i style="height:1.043%"></i><i style="height:5.257%"></i><i style="height:84.019%"></i><i style="height:2.340%"></i><i style="height:0.700%"></i><i style="height:0.334%"></i><i style="height:0.196%"></i><i style="height:0.130%"></i><i style="height:0.093%"></i><i style="height:0.070%"></i><i style="height:0.055%"></i><i style="height:0.045%"></i><i style="height:0.037%"></i><i style="height:0.032%"></i><i style="height:0.027%"></i><i style="height:0.024%"></i><i style="height:0.021%"></i><i style="height:0.019%"></i><i style="height:0.017%"></i><i style="height:0.016%"></i><i style="height:0.015%"></i><i style="height:0.014%"></i><i style="height:0.013%"></i><i style="height:0.012%"></i><i style="height:0.011%"></i><i style="height:0.011%"></i><i style="height:0.010%"></i><i style="height:0.010%"></i><i style="height:0.009%"></i><i style="height:0.009%"></i><i style="height:0.008%"></i><i style="height:0.008%"></i><i style="height:0.008%"></i><i style="height:0.008%"></i><i style="height:0.007%"></i><i style="height:0.007%"></i><i style="height:0.007%"></i><i style="height:0.007%"></i><i style="height:0.007%"></i><i style="height:0.007%"></i><i style="height:0.007%"></i><i style="height:0.006%"></i><i style="height:0.006%"></i><i style="height:0.006%"></i><i style="height:0.006%"></i><i style="height:0.006%"></i><i style="height:0.006%"></i><i style="height:0.006%"></i><i style="height:0.006%"></i><i style="height:0.006%"></i><i style="height:0.006%"></i><i style="height:0.006%"></i><i style="height:0.006%"></i></div><figcaption>Oracle at stride index 3. Horizontal bins run from 0 through 255. The five peaks mark the five-cycle.</figcaption></figure>
+<p>The code constructs each permutation directly from modular addition or multiplication and fixes the unused basis state 15. It compares all 1,024 output probabilities with an independent finite Fourier sum averaged over the eigenphases of the exact cycle. The largest absolute bin error was 2.64e-15. A dense 16-state permutation suffices for this fixture. The large semiprime above was factored by the classical implementations. This audit contains no hardware timing or quantum acceleration measurement. <a href="https://docs.pennylane.ai/en/stable/code/api/pennylane.QuantumPhaseEstimation.html">PennyLane phase estimation</a>.</p></section>
+<section id="lean"><h2>What Lean establishes</h2><p>At factorial stride k!, the positive tooth’s order is N/gcd(N,k!). For N ≥ 2 it first drops below N exactly at the least prime factor, and the order there is N divided by that factor. The executable walker’s first label equals <code>Nat.minFac</code>. The compiled Lean results cover these mathematical statements. The Python block code and the PennyLane implementation have execution evidence. The earlier exhaustive comparison checked the block label against the Lean walker for every N from 2 through 4,096. <a href="https://github.com/hypatiaa/factorial-oracle/blob/102ebde802cb8dcccb2a7118eda93f3283d4342a/FactorSearch.lean#L36-L79">Order and first drop</a> · <a href="https://github.com/hypatiaa/factorial-oracle/blob/102ebde802cb8dcccb2a7118eda93f3283d4342a/FactorPath.lean#L13-L31">Walker correctness</a> · <a href="lean-comparison.json">Original comparison receipt</a>.</p></section>
+<section id="replay"><h2>Reproduce the audit</h2><p>Save both Python files in one directory. The replay validates the factorizations and the four complete spectra before emitting JSON. Compare spectra within numerical tolerance and compare timings within each machine.</p>
+<pre>python -m pip install pennylane==0.45.1 numpy==2.5.2
+python replay.py &gt; replay.json</pre>
+<p><a href="replay.py" download>Replay script</a> · <a href="block_factor.py" download>Original factor-search implementation</a> · <a href="original-control.json" download>Windows raw timings</a> · <a href="nucleus-replay.json" download>Nucleus timings and spectra</a></p>
+<details><summary>Read the replay source</summary><pre>"""Run with python replay.py &gt; replay.json alongside block_factor.py."""
+
+import json
+import math
+import platform
+import statistics
+import time
+from fractions import Fraction
+
+import numpy as np
+import pennylane as qml
+
+from block_factor import first_label, trial_label
+
+
+def time_first_label():
+    p, q = 100_000_007, 130_000_001
+    n = p * q
+    assert trial_label(p) == p and trial_label(q) == q
+    methods = [("odd_trial", trial_label), ("shifted_blocks", first_label)]
+    for _, fn in methods:
+        assert fn(10_007**2) == 10_007
+    rounds = []
+    for i in range(3):
+        row = []
+        for name, fn in (methods if i % 2 == 0 else reversed(methods)):
+            start = time.perf_counter_ns()
+            label = fn(n)
+            ms = (time.perf_counter_ns() - start) / 1e6
+            assert label == p
+            row.append(dict(method=name, ms=ms, label=label))
+        rounds.append(row)
+    medians = {name: statistics.median(entry["ms"] for row in rounds for entry in row
+                                       if entry["method"] == name) for name, _ in methods}
+    return dict(n=str(n), p=p, q=q, rounds=rounds, median_ms=medians,
+                trial_over_blocks=medians["odd_trial"] / medians["shifted_blocks"])
+
+
+def measure(name, step, initial, expected):
+    # Four work wires represent 0..15. Fix the unused basis state 15.
+    perm = [step(x) for x in range(15)] + [15]
+    assert sorted(perm) == list(range(16))
+    matrix = np.eye(16)[:, perm].T
+    phase = list(range(8))
+    work = list(range(8, 12))
+    device = qml.device("default.qubit", wires=12)
+
+    @qml.qnode(device)
+    def circuit():
+        if initial == 1:
+            qml.PauliX(wires=work[-1])
+        qml.QuantumPhaseEstimation(matrix, target_wires=work, estimation_wires=phase)
+        return qml.probs(wires=phase)
+
+    probs = np.asarray(circuit())
+    assert abs(float(probs.sum()) - 1) &lt; 1e-10
+    # Find the first exact return, independently of the phase register.
+    x = initial
+    for period in range(1, 16):
+        x = step(x)
+        if x == initial:
+            break
+    assert x == initial and period == expected
+    # Score every bin, with no peak selection and no multiples/LCM rescue.
+    bins = [j for j in range(256) if Fraction(j, 256).limit_denominator(15).denominator == period]
+    peak = max(bins, key=lambda j: probs[j])
+    # Independent spectrum for a basis state on a cycle: a uniform mixture
+    # of eigenphases h/period, each with its finite-register Fourier response.
+    delta = np.arange(period)[:, None] / period - np.arange(256)[None, :] / 256
+    amplitudes = np.exp(2j * np.pi * np.arange(256)[:, None, None] * delta).mean(axis=0)
+    error = float(np.max(np.abs(probs - (abs(amplitudes)**2).mean(axis=0))))
+    assert error &lt; 1e-10
+    return dict(name=name, start=initial, period=period, best_accepted_bin=peak,
+                accepted_probability=float(probs[bins].sum()), max_spectrum_error=error,
+                probabilities=probs.tolist())
+
+
+def main():
+    timings = time_first_label()
+    spectra = []
+    for k in range(1, math.isqrt(15) + 1):
+        stride = math.factorial(k) % 15
+        spectra.append(measure(f"add {k}!", lambda x: (x + stride) % 15, 0,
+                               15 // math.gcd(15, stride)))
+    spectra.append(measure("multiply by 2", lambda x: 2 * x % 15, 1, 4))
+    drop = next(k for k, row in enumerate(spectra[:-1], 1) if row["period"] &lt; 15)
+    assert drop == first_label(15) == 15 // spectra[drop-1]["period"] == 3
+    half_power = pow(2, spectra[-1]["period"] // 2, 15)
+    assert [math.gcd(half_power + sign, 15) for sign in (-1, 1)] == [3, 5]
+    print(json.dumps(dict(python=platform.python_version(), system=platform.system(),
+                          arch=platform.machine(), pennylane=qml.__version__, numpy=np.__version__,
+                          device="default.qubit", shots=None, timings=timings, spectra=spectra),
+                     indent=2))
+
+
+if __name__ == "__main__":
+    main()</pre></details>
+<details><summary>Read the block-search source</summary><pre>"""First-drop search with translated factorial blocks. Standard-library Python.
+
+Coefficient lists run from constant to leading term. All coefficients live in
+Z/nZ, including when n is composite, and the empty list represents zero.
+"""
+
+from math import gcd, isqrt
+
+
+def trim(poly):
+    while poly and poly[-1] == 0:
+        poly.pop()
+    return poly
+
+
+def poly_mul(left, right, n):
+    if not left or not right:
+        return []
+    slots = len(left) + len(right) - 1
+    if min(len(left), len(right)) &lt;= 4:
+        coeffs = [0] * slots
+        for i, a in enumerate(left):
+            for j, b in enumerate(right):
+                coeffs[i + j] += a * b
+        return trim([c % n for c in coeffs])
+
+    # Every integer-convolution coefficient is below the base. Packing permits
+    # the host's fast big-integer multiply with no cross-coefficient carries.
+    bound = min(len(left), len(right)) * (n - 1) ** 2
+    width = (bound.bit_length() + 7) // 8
+
+    def pack(values):
+        return int.from_bytes(b"".join(v.to_bytes(width, "little") for v in values), "little")
+
+    product = (pack(left) * pack(right)).to_bytes(slots * width, "little")
+    return trim([int.from_bytes(product[i : i + width], "little") % n
+                 for i in range(0, len(product), width)])
+
+
+def product_levels(factors, n):
+    """Balanced product tree, with the original factors at level zero."""
+    levels = [factors]
+    while len(levels[-1]) &gt; 1:
+        row = levels[-1]
+        next_row = [poly_mul(row[i], row[i + 1], n) for i in range(0, len(row) - 1, 2)]
+        if len(row) % 2:
+            next_row.append(row[-1])
+        levels.append(next_row)
+    return levels
+
+
+def inverse_series(unit, length, n):
+    """Inverse modulo X^length. The reversed monic divisor has constant 1."""
+    assert unit[0] == 1
+    inv = [1]
+    precision = 1
+    while precision &lt; length:
+        precision = min(2 * precision, length)
+        residue = poly_mul(unit[:precision], inv, n)[:precision]
+        correction = [(-a) % n for a in residue]
+        correction[0] = (2 - residue[0]) % n
+        inv = poly_mul(inv, correction, n)[:precision]
+    return inv
+
+
+def remainder(poly, monic, n):
+    """Remainder over Z/nZ. Reversal/Newton division needs no field inverses."""
+    assert monic[-1] == 1
+    if len(poly) &lt; len(monic):
+        return poly
+    degree = len(monic) - 1
+    q_length = len(poly) - degree
+    if min(q_length, degree) &lt;= 8:
+        work = poly.copy()
+        for i in range(len(poly) - 1, degree - 1, -1):
+            top = work[i]
+            for j, value in enumerate(monic[:-1]):
+                work[i - degree + j] = (work[i - degree + j] - top * value) % n
+        return trim(work[:degree])
+
+    inv = inverse_series(monic[::-1], q_length, n)
+    qrev = poly_mul(poly[-q_length:][::-1], inv, n)[:q_length]
+    qrev += [0] * (q_length - len(qrev))
+    # Only coefficients below the divisor's degree contribute to the remainder.
+    prod = poly_mul(qrev[::-1][:degree], monic[:degree], n)
+    return trim([(poly[i] - (prod[i] if i &lt; len(prod) else 0)) % n for i in range(degree)])
+
+
+def multipoint(poly, points, n):
+    if not points:
+        return []
+    levels = product_levels([[(-p) % n, 1] for p in points], n)
+    residues = [remainder(poly, levels[-1][0], n)]
+    for children in reversed(levels[:-1]):
+        residues = [remainder(residues[i // 2], child, n) for i, child in enumerate(children)]
+    return [r[0] if r else 0 for r in residues]
+
+
+def block_products(n, width=None):
+    """Partition [1, floor(sqrt(n))] into full translated blocks and a clipped tail."""
+    if n &lt; 2:
+        raise ValueError("n must be at least 2")
+    limit = isqrt(n)
+    if width is None:
+        width = isqrt(limit - 1) + 1
+    if not 1 &lt;= width &lt;= limit:
+        raise ValueError("width must be in [1, floor(sqrt(n))]")
+    full, tail = divmod(limit, width)
+    poly = product_levels([[i % n, 1] for i in range(1, width + 1)], n)[-1][0]
+    values = multipoint(poly, range(0, full * width, width), n)
+    if tail:
+        v = 1
+        for k in range(full * width + 1, limit + 1):
+            v = v * k % n
+        values.append(v)
+    return width, values
+
+
+def first_label(n):
+    width, values = block_products(n)
+    limit = isqrt(n)
+    for j, value in enumerate(values):
+        if gcd(n, value) == 1:
+            continue
+        start = j * width + 1
+        for k in range(start, min(start + width, limit + 1)):
+            if gcd(n, k) &gt; 1:
+                return k
+        raise AssertionError("noncoprime block without a noncoprime member")
+    return n
+
+
+def trial_label(n):
+    if n &lt; 2:
+        raise ValueError("n must be at least 2")
+    if n % 2 == 0:
+        return 2
+    for k in range(3, isqrt(n) + 1, 2):
+        if n % k == 0:
+            return k
+    return n
+
+
+def walk(n, label):
+    if n &lt; 1:
+        raise ValueError("n must be positive")
+    shells = [n]
+    while n &gt; 1:
+        n //= label(n)
+        shells.append(n)
+    return shells</pre></details>
+<details><summary>Inspect the complete Nucleus output</summary><pre>{
+  "python": "3.12.3",
+  "system": "Linux",
+  "arch": "x86_64",
+  "pennylane": "0.45.1",
+  "numpy": "2.5.2",
+  "device": "default.qubit",
+  "shots": null,
+  "timings": {
+    "n": "13000001010000007",
+    "p": 100000007,
+    "q": 130000001,
+    "rounds": [
+      [
+        {
+          "method": "odd_trial",
+          "ms": 1584.406474,
+          "label": 100000007
+        },
+        {
+          "method": "shifted_blocks",
+          "ms": 1213.069773,
+          "label": 100000007
+        }
+      ],
+      [
+        {
+          "method": "shifted_blocks",
+          "ms": 1229.599217,
+          "label": 100000007
+        },
+        {
+          "method": "odd_trial",
+          "ms": 1620.725878,
+          "label": 100000007
+        }
+      ],
+      [
+        {
+          "method": "odd_trial",
+          "ms": 1611.657325,
+          "label": 100000007
+        },
+        {
+          "method": "shifted_blocks",
+          "ms": 1228.830286,
+          "label": 100000007
+        }
+      ]
+    ],
+    "median_ms": {
+      "odd_trial": 1611.657325,
+      "shifted_blocks": 1228.830286
+    },
+    "trial_over_blocks": 1.3115377634824994
+  },
+  "spectra": [
+    {
+      "name": "add 1!",
+      "start": 0,
+      "period": 15,
+      "best_accepted_bin": 239,
+      "accepted_probability": 0.5027391285073557,
+      "max_spectrum_error": 1.186550857568136e-15,
+      "probabilities": [
+        0.06668090820312494,
+        0.000014271690653719732,
+        0.000014363713921453924,
+        0.000014522509388365951,
+        0.000014757043560013135,
+        0.000015081764229073894,
+        0.00001551913902820205,
+        0.000016104172948788863,
+        0.000016892683545462247,
+        0.000017977225198644598,
+        0.000019519834382287554,
+        0.00002182537213792339,
+        0.000025525107223570446,
+        0.000032110512020826375,
+        0.000045857165983944625,
+        0.00008358605523176477,
+        0.0002723351908115013,
+        0.0657138416405599,
+        0.0003521212181453473,
+        0.00009583148546396537,
+        0.000052583687718172816,
+        0.0000386531044305129,
+        0.00003316371804278458,
+        0.00003119057048039395,
+        0.0000311771756200971,
+        0.000032633488888893043,
+        0.00003557011958347258,
+        0.00004040801638923454,
+        0.00004816134775877074,
+        0.000061059290459948,
+        0.0000844199635369991,
+        0.0001333423125458154,
+        0.0002657198114375774,
+        0.0008910051864703435,
+        0.06287965025963177,
+        0.0015109652089601786,
+        0.0003453692696845844,
+        0.00016241423724149202,
+        0.00010333157614155355,
+        0.00007844201620522323,
+        0.00006708790257065254,
+        0.00006263548209153144,
+        0.00006268277915601791,
+        0.00006658892603022065,
+        0.00007485321029335338,
+        0.0000893046342328639,
+        0.00011424391291995365,
+        0.00016003416876581044,
+        0.0002558191965443444,
+        0.0005106107479532228,
+        0.0016499203788495338,
+        0.05837315914051058,
+        0.003678454359076466,
+        0.0007542980161343764,
+        0.00033417336053563303,
+        0.00020124087179635434,
+        0.00014484994216571237,
+        0.00011795094473626812,
+        0.00010555849962907908,
+        0.00010209573722014549,
+        0.00010571450103164174,
+        0.00011673806157561132,
+        0.00013771279357397442,
+        0.00017501798287057168,
+        0.00024414062499999967,
+        0.000388203879699925,
+        0.0007647004818303917,
+        0.0023642224805105598,
+        0.052499075538000387,
+        0.006978608302380473,
+        0.0012857905868648783,
+        0.0005464428343890882,
+        0.00031862002539097045,
+        0.00022242098889043962,
+        0.0001758046160283331,
+        0.00015299152854659993,
+        0.00014431508155970683,
+        0.00014629014061626587,
+        0.0001587954810676625,
+        0.00018483586212436406,
+        0.00023246205345565487,
+        0.00032135798240943135,
+        0.0005058025024067387,
+        0.0009795388667303447,
+        0.0028986613100344177,
+        0.045644236264134976,
+        0.01144977550928776,
+        0.0018771515145877102,
+        0.0007689069938267674,
+        0.00043749660946746716,
+        0.0002988321087436191,
+        0.0002312387066557705,
+        0.00019708697478096966,
+        0.00018226292514752829,
+        0.00018144039281084087,
+        0.0001938361539179916,
+        0.00022256143856242197,
+        0.00027663450527953294,
+        0.0003782846006397375,
+        0.0005882504088065972,
+        0.0011186344841198424,
+        0.0031743121110860677,
+        0.03824298126398108,
+        0.01702963971298057,
+        0.0024466934379451617,
+        0.0009668049540430259,
+        0.0005385368143825066,
+        0.0003614210279321466,
+        0.0002749722858419592,
+        0.00023041861599440563,
+        0.0002095288366355188,
+        0.00020522306842326232,
+        0.000215946059188498,
+        0.00024455116179287686,
+        0.0003001787650874292,
+        0.00040559323308974606,
+        0.0006224801141677578,
+        0.0011617964962060334,
+        0.0031679216639275832,
+        0.030739282317231408,
+        0.023549521838935137,
+        0.002904777448319702,
+        0.001106566682265231,
+        0.000604316073892617,
+        0.00039935568514830934,
+        0.0002994468018443893,
+        0.0002472512609785185,
+        0.0002214564490458004,
+        0.00021362304687499973,
+        0.00022145644904580038,
+        0.0002472512609785185,
+        0.00029944680184438926,
+        0.0003993556851483092,
+        0.0006043160738926172,
+        0.001106566682265231,
+        0.0029047774483197024,
+        0.023549521838935137,
+        0.030739282317231408,
+        0.003167921663927583,
+        0.0011617964962060334,
+        0.0006224801141677578,
+        0.00040559323308974595,
+        0.0003001787650874292,
+        0.0002445511617928769,
+        0.000215946059188498,
+        0.00020522306842326232,
+        0.00020952883663551876,
+        0.00023041861599440558,
+        0.0002749722858419592,
+        0.0003614210279321466,
+        0.0005385368143825066,
+        0.0009668049540430259,
+        0.0024466934379451626,
+        0.01702963971298057,
+        0.03824298126398108,
+        0.0031743121110860673,
+        0.0011186344841198424,
+        0.0005882504088065973,
+        0.00037828460063973765,
+        0.000276634505279533,
+        0.00022256143856242197,
+        0.00019383615391799152,
+        0.00018144039281084098,
+        0.00018226292514752829,
+        0.00019708697478096966,
+        0.0002312387066557705,
+        0.0002988321087436191,
+        0.00043749660946746716,
+        0.0007689069938267674,
+        0.0018771515145877106,
+        0.01144977550928776,
+        0.045644236264134976,
+        0.0028986613100344173,
+        0.000979538866730345,
+        0.0005058025024067388,
+        0.00032135798240943156,
+        0.0002324620534556549,
+        0.000184835862124364,
+        0.00015879548106766255,
+        0.00014629014061626577,
+        0.00014431508155970683,
+        0.00015299152854659988,
+        0.00017580461602833305,
+        0.00022242098889043956,
+        0.0003186200253909705,
+        0.000546442834389088,
+        0.0012857905868648785,
+        0.006978608302380473,
+        0.052499075538000387,
+        0.00236422248051056,
+        0.0007647004818303914,
+        0.000388203879699925,
+        0.00024414062499999967,
+        0.00017501798287057166,
+        0.00013771279357397445,
+        0.00011673806157561136,
+        0.00010571450103164174,
+        0.00010209573722014538,
+        0.00010555849962907908,
+        0.00011795094473626812,
+        0.00014484994216571235,
+        0.00020124087179635428,
+        0.00033417336053563303,
+        0.0007542980161343766,
+        0.003678454359076465,
+        0.0583731591405106,
+        0.0016499203788495338,
+        0.0005106107479532228,
+        0.0002558191965443445,
+        0.0001600341687658105,
+        0.00011424391291995367,
+        0.00008930463423286391,
+        0.00007485321029335337,
+        0.0000665889260302207,
+        0.00006268277915601788,
+        0.00006263548209153145,
+        0.00006708790257065252,
+        0.00007844201620522324,
+        0.00010333157614155354,
+        0.00016241423724149202,
+        0.0003453692696845844,
+        0.001510965208960179,
+        0.06287965025963177,
+        0.0008910051864703433,
+        0.00026571981143757743,
+        0.00013334231254581537,
+        0.00008441996353699912,
+        0.00006105929045994803,
+        0.00004816134775877074,
+        0.000040408016389234544,
+        0.000035570119583472546,
+        0.00003263348888889306,
+        0.00003117717562009712,
+        0.000031190570480393954,
+        0.000033163718042784574,
+        0.00003865310443051289,
+        0.000052583687718172816,
+        0.00009583148546396538,
+        0.00035212121814534754,
+        0.06571384164055992,
+        0.0002723351908115013,
+        0.0000835860552317648,
+        0.00004585716598394462,
+        0.0000321105120208264,
+        0.000025525107223570453,
+        0.000021825372137923384,
+        0.000019519834382287584,
+        0.000017977225198644588,
+        0.00001689268354546224,
+        0.000016104172948788866,
+        0.000015519139028202055,
+        0.00001508176422907391,
+        0.000014757043560013132,
+        0.000014522509388365933,
+        0.000014363713921453924,
+        0.000014271690653719734
+      ]
+    },
+    {
+      "name": "add 2!",
+      "start": 0,
+      "period": 15,
+      "best_accepted_bin": 17,
+      "accepted_probability": 0.5027391285073556,
+      "max_spectrum_error": 1.186550857568136e-15,
+      "probabilities": [
+        0.06668090820312494,
+        0.000014271690653719732,
+        0.000014363713921453923,
+        0.000014522509388365951,
+        0.000014757043560013137,
+        0.000015081764229073894,
+        0.00001551913902820205,
+        0.000016104172948788863,
+        0.00001689268354546225,
+        0.000017977225198644594,
+        0.00001951983438228755,
+        0.000021825372137923394,
+        0.000025525107223570446,
+        0.000032110512020826375,
+        0.000045857165983944625,
+        0.00008358605523176477,
+        0.0002723351908115013,
+        0.0657138416405599,
+        0.0003521212181453473,
+        0.00009583148546396538,
+        0.00005258368771817281,
+        0.00003865310443051291,
+        0.00003316371804278458,
+        0.00003119057048039394,
+        0.0000311771756200971,
+        0.000032633488888893043,
+        0.000035570119583472587,
+        0.00004040801638923454,
+        0.00004816134775877075,
+        0.000061059290459948,
+        0.00008441996353699911,
+        0.0001333423125458154,
+        0.0002657198114375774,
+        0.0008910051864703435,
+        0.06287965025963177,
+        0.0015109652089601786,
+        0.0003453692696845844,
+        0.00016241423724149207,
+        0.00010333157614155355,
+        0.00007844201620522323,
+        0.00006708790257065254,
+        0.00006263548209153144,
+        0.00006268277915601791,
+        0.00006658892603022065,
+        0.00007485321029335337,
+        0.00008930463423286391,
+        0.00011424391291995366,
+        0.00016003416876581041,
+        0.0002558191965443444,
+        0.0005106107479532229,
+        0.0016499203788495338,
+        0.05837315914051058,
+        0.003678454359076466,
+        0.0007542980161343765,
+        0.00033417336053563303,
+        0.0002012408717963543,
+        0.00014484994216571235,
+        0.00011795094473626813,
+        0.00010555849962907907,
+        0.00010209573722014549,
+        0.00010571450103164174,
+        0.00011673806157561132,
+        0.00013771279357397445,
+        0.00017501798287057168,
+        0.00024414062499999967,
+        0.00038820387969992493,
+        0.0007647004818303917,
+        0.0023642224805105593,
+        0.052499075538000387,
+        0.006978608302380472,
+        0.0012857905868648783,
+        0.000546442834389088,
+        0.00031862002539097045,
+        0.00022242098889043962,
+        0.0001758046160283331,
+        0.00015299152854659993,
+        0.0001443150815597068,
+        0.00014629014061626587,
+        0.0001587954810676625,
+        0.0001848358621243641,
+        0.0002324620534556549,
+        0.00032135798240943135,
+        0.0005058025024067387,
+        0.000979538866730345,
+        0.0028986613100344173,
+        0.045644236264134976,
+        0.01144977550928776,
+        0.0018771515145877106,
+        0.0007689069938267674,
+        0.00043749660946746716,
+        0.0002988321087436191,
+        0.0002312387066557705,
+        0.00019708697478096966,
+        0.00018226292514752829,
+        0.0001814403928108409,
+        0.0001938361539179916,
+        0.00022256143856242197,
+        0.00027663450527953294,
+        0.00037828460063973754,
+        0.0005882504088065973,
+        0.0011186344841198424,
+        0.0031743121110860677,
+        0.03824298126398108,
+        0.017029639712980573,
+        0.0024466934379451617,
+        0.0009668049540430259,
+        0.0005385368143825065,
+        0.0003614210279321467,
+        0.0002749722858419592,
+        0.0002304186159944056,
+        0.0002095288366355188,
+        0.00020522306842326232,
+        0.000215946059188498,
+        0.00024455116179287686,
+        0.0003001787650874292,
+        0.00040559323308974606,
+        0.0006224801141677578,
+        0.0011617964962060336,
+        0.003167921663927583,
+        0.030739282317231408,
+        0.023549521838935137,
+        0.0029047774483197016,
+        0.001106566682265231,
+        0.000604316073892617,
+        0.00039935568514830934,
+        0.00029944680184438937,
+        0.0002472512609785185,
+        0.0002214564490458004,
+        0.00021362304687499973,
+        0.00022145644904580036,
+        0.0002472512609785185,
+        0.00029944680184438926,
+        0.0003993556851483092,
+        0.0006043160738926172,
+        0.001106566682265231,
+        0.0029047774483197024,
+        0.023549521838935137,
+        0.030739282317231404,
+        0.003167921663927583,
+        0.0011617964962060334,
+        0.0006224801141677578,
+        0.00040559323308974595,
+        0.0003001787650874292,
+        0.00024455116179287697,
+        0.000215946059188498,
+        0.00020522306842326232,
+        0.00020952883663551873,
+        0.00023041861599440563,
+        0.0002749722858419592,
+        0.0003614210279321466,
+        0.0005385368143825065,
+        0.0009668049540430259,
+        0.0024466934379451626,
+        0.01702963971298057,
+        0.03824298126398108,
+        0.0031743121110860673,
+        0.0011186344841198426,
+        0.0005882504088065973,
+        0.0003782846006397376,
+        0.00027663450527953305,
+        0.00022256143856242197,
+        0.00019383615391799154,
+        0.00018144039281084098,
+        0.00018226292514752829,
+        0.00019708697478096966,
+        0.0002312387066557705,
+        0.00029883210874361916,
+        0.00043749660946746716,
+        0.0007689069938267674,
+        0.0018771515145877104,
+        0.01144977550928776,
+        0.04564423626413498,
+        0.0028986613100344173,
+        0.000979538866730345,
+        0.0005058025024067388,
+        0.0003213579824094315,
+        0.0002324620534556549,
+        0.000184835862124364,
+        0.00015879548106766258,
+        0.00014629014061626577,
+        0.00014431508155970685,
+        0.00015299152854659988,
+        0.00017580461602833305,
+        0.00022242098889043956,
+        0.0003186200253909705,
+        0.000546442834389088,
+        0.0012857905868648785,
+        0.006978608302380473,
+        0.052499075538000387,
+        0.0023642224805105593,
+        0.0007647004818303916,
+        0.000388203879699925,
+        0.00024414062499999967,
+        0.00017501798287057168,
+        0.00013771279357397445,
+        0.00011673806157561136,
+        0.00010571450103164172,
+        0.00010209573722014538,
+        0.00010555849962907908,
+        0.00011795094473626812,
+        0.00014484994216571232,
+        0.00020124087179635434,
+        0.000334173360535633,
+        0.0007542980161343766,
+        0.003678454359076465,
+        0.0583731591405106,
+        0.0016499203788495338,
+        0.0005106107479532228,
+        0.0002558191965443445,
+        0.0001600341687658105,
+        0.00011424391291995367,
+        0.00008930463423286391,
+        0.00007485321029335337,
+        0.0000665889260302207,
+        0.00006268277915601788,
+        0.00006263548209153145,
+        0.00006708790257065254,
+        0.00007844201620522324,
+        0.00010333157614155356,
+        0.00016241423724149202,
+        0.00034536926968458434,
+        0.001510965208960179,
+        0.06287965025963176,
+        0.0008910051864703435,
+        0.00026571981143757743,
+        0.00013334231254581537,
+        0.00008441996353699912,
+        0.00006105929045994803,
+        0.00004816134775877074,
+        0.000040408016389234544,
+        0.000035570119583472546,
+        0.00003263348888889306,
+        0.000031177175620097115,
+        0.000031190570480393954,
+        0.00003316371804278457,
+        0.000038653104430512886,
+        0.00005258368771817282,
+        0.00009583148546396538,
+        0.00035212121814534754,
+        0.0657138416405599,
+        0.00027233519081150127,
+        0.00008358605523176481,
+        0.000045857165983944625,
+        0.00003211051202082641,
+        0.000025525107223570453,
+        0.000021825372137923384,
+        0.00001951983438228758,
+        0.00001797722519864459,
+        0.00001689268354546224,
+        0.000016104172948788866,
+        0.000015519139028202055,
+        0.000015081764229073911,
+        0.00001475704356001313,
+        0.000014522509388365934,
+        0.000014363713921453924,
+        0.000014271690653719732
+      ]
+    },
+    {
+      "name": "add 3!",
+      "start": 0,
+      "period": 5,
+      "best_accepted_bin": 51,
+      "accepted_probability": 0.7530698693540121,
+      "max_spectrum_error": 2.6367796834847468e-15,
+      "probabilities": [
+        0.20001220703124994,
+        0.000012214388740918567,
+        0.000012236510065969793,
+        0.00001227354254236405,
+        0.000012325734254064301,
+        0.000012393437958618252,
+        0.000012477116707785657,
+        0.000012577351340767354,
+        0.000012694850065811918,
+        0.000012830460412619565,
+        0.00001298518391761338,
+        0.000013160194001013326,
+        0.00001335685761410883,
+        0.00001357676138419349,
+        0.000013821743172511996,
+        0.000014093930199524651,
+        0.000014395785198242604,
+        0.00001473016245254727,
+        0.000015100376093619526,
+        0.000015510283705629863,
+        0.00001596438918974724,
+        0.00001646797003476748,
+        0.00001702723575871822,
+        0.000017649526484078515,
+        0.000018343563629410346,
+        0.0000191197688936231,
+        0.00001999067359762082,
+        0.00002097144881735835,
+        0.000022080598792607117,
+        0.00002334087768976448,
+        0.00002478051587530738,
+        0.000026434881146715893,
+        0.000028348760624222526,
+        0.00003057954322730921,
+        0.00003320173315476667,
+        0.00003631347086391877,
+        0.000040046150982215976,
+        0.00004457893983993337,
+        0.00005016126785579269,
+        0.00005714872699167009,
+        0.00006606234712480857,
+        0.00007769042211702566,
+        0.00009327174086867383,
+        0.00011484407992368784,
+        0.0001459531657526828,
+        0.00019322094860807905,
+        0.00027020798027160636,
+        0.0004083932911325708,
+        0.0006954345390963289,
+        0.0014584852202094152,
+        0.0048741189974975865,
+        0.17504054186552936,
+        0.010952044737028668,
+        0.0021739414688584317,
+        0.0009064311987704373,
+        0.0004986246325273475,
+        0.00031802563643780967,
+        0.00022267720833450498,
+        0.00016639518494414028,
+        0.00013052005946951267,
+        0.00010634472930420025,
+        0.00008936373441122699,
+        0.0000770567624324154,
+        0.0000679255684725382,
+        0.00006103515624999992,
+        0.000055778611688932884,
+        0.00005174917815473632,
+        0.00004866715256683715,
+        0.000046336349793063775,
+        0.0000446172635987295,
+        0.00004341004133363475,
+        0.000042643438543907865,
+        0.00004226754288513982,
+        0.00004224895612411815,
+        0.00004256764038765603,
+        0.000043214943927405176,
+        0.000044192514605200676,
+        0.000045511937018372946,
+        0.0000471950214630357,
+        0.00004927474874433765,
+        0.000051796948154603215,
+        0.00005482286951783205,
+        0.0000584329188281292,
+        0.00006273198127897627,
+        0.00006785698745044689,
+        0.00007398774134315556,
+        0.00008136261511900066,
+        0.00009030169050335281,
+        0.00010124159846543902,
+        0.0001147892692019232,
+        0.0001318072395715056,
+        0.00015355355850358817,
+        0.00018192015488923189,
+        0.00021985757526183167,
+        0.00027217327363244435,
+        0.0003471321209173692,
+        0.00045993248937577685,
+        0.0006410654518374599,
+        0.0009593187269182648,
+        0.0015982243368770064,
+        0.003194916736149132,
+        0.009364522102131522,
+        0.11457039795165942,
+        0.0509276100132989,
+        0.00717327232079277,
+        0.0027250808391232535,
+        0.0014282039837006319,
+        0.0008804120079055395,
+        0.0005989766280807749,
+        0.00043561702009052626,
+        0.0003325394109688821,
+        0.0002634352735860698,
+        0.00021493522755082424,
+        0.00017966176971392607,
+        0.00015327442087181918,
+        0.00013308522852677182,
+        0.00011735851629328259,
+        0.00010493404525607335,
+        0.0000950135309212314,
+        0.00008703436665137039,
+        0.00008059214059879896,
+        0.00007539158246253377,
+        0.00007121467508500472,
+        0.0000678994660090957,
+        0.00006532574982055336,
+        0.00006340529230531307,
+        0.00006207515039986948,
+        0.00006129317916263901,
+        0.00006103515624999992,
+        0.00006129317916263899,
+        0.00006207515039986958,
+        0.00006340529230531306,
+        0.00006532574982055335,
+        0.00006789946600909571,
+        0.00007121467508500472,
+        0.00007539158246253375,
+        0.00008059214059879895,
+        0.00008703436665137042,
+        0.00009501353092123126,
+        0.00010493404525607331,
+        0.00011735851629328254,
+        0.00013308522852677185,
+        0.0001532744208718192,
+        0.00017966176971392613,
+        0.00021493522755082416,
+        0.00026343527358606967,
+        0.00033253941096888194,
+        0.00043561702009052604,
+        0.0005989766280807749,
+        0.0008804120079055395,
+        0.0014282039837006312,
+        0.0027250808391232543,
+        0.007173272320792769,
+        0.05092761001329889,
+        0.11457039795165946,
+        0.00936452210213152,
+        0.003194916736149131,
+        0.0015982243368770066,
+        0.0009593187269182646,
+        0.0006410654518374595,
+        0.00045993248937577685,
+        0.000347132120917369,
+        0.00027217327363244457,
+        0.00021985757526183158,
+        0.00018192015488923194,
+        0.00015355355850358817,
+        0.0001318072395715056,
+        0.0001147892692019232,
+        0.000101241598465439,
+        0.00009030169050335286,
+        0.00008136261511900053,
+        0.00007398774134315561,
+        0.00006785698745044686,
+        0.00006273198127897632,
+        0.00005843291882812919,
+        0.00005482286951783205,
+        0.00005179694815460323,
+        0.00004927474874433757,
+        0.00004719502146303576,
+        0.000045511937018372946,
+        0.00004419251460520069,
+        0.000043214943927405176,
+        0.00004256764038765603,
+        0.000042248956124118124,
+        0.000042267542885139824,
+        0.000042643438543907844,
+        0.000043410041333634696,
+        0.00004461726359872951,
+        0.000046336349793063734,
+        0.00004866715256683728,
+        0.000051749178154736306,
+        0.000055778611688932884,
+        0.00006103515624999992,
+        0.00006792556847253829,
+        0.00007705676243241538,
+        0.00008936373441122697,
+        0.0001063447293042002,
+        0.00013052005946951226,
+        0.00016639518494414025,
+        0.00022267720833450512,
+        0.0003180256364378099,
+        0.0004986246325273478,
+        0.0009064311987704375,
+        0.0021739414688584317,
+        0.010952044737028668,
+        0.17504054186552936,
+        0.004874118997497588,
+        0.0014584852202094152,
+        0.0006954345390963288,
+        0.0004083932911325709,
+        0.00027020798027160636,
+        0.000193220948608079,
+        0.00014595316575268273,
+        0.00011484407992368795,
+        0.00009327174086867383,
+        0.00007769042211702563,
+        0.00006606234712480865,
+        0.00005714872699167009,
+        0.000050161267855792725,
+        0.00004457893983993335,
+        0.00004004615098221599,
+        0.00003631347086391875,
+        0.000033201733154766656,
+        0.00003057954322730923,
+        0.00002834876062422252,
+        0.000026434881146715842,
+        0.000024780515875307394,
+        0.000023340877689764532,
+        0.000022080598792607117,
+        0.000020971448817358366,
+        0.000019990673597620773,
+        0.00001911976889362312,
+        0.00001834356362941035,
+        0.000017649526484078556,
+        0.0000170272357587182,
+        0.00001646797003476748,
+        0.00001596438918974724,
+        0.000015510283705629894,
+        0.00001510037609361957,
+        0.000014730162452547274,
+        0.000014395785198242596,
+        0.000014093930199524688,
+        0.000013821743172511973,
+        0.00001357676138419346,
+        0.000013356857614108834,
+        0.0000131601940010133,
+        0.000012985183917613407,
+        0.000012830460412619562,
+        0.000012694850065811925,
+        0.000012577351340767359,
+        0.000012477116707785657,
+        0.000012393437958618257,
+        0.000012325734254064327,
+        0.000012273542542364046,
+        0.00001223651006596973,
+        0.000012214388740918628
+      ]
+    },
+    {
+      "name": "multiply by 2",
+      "start": 1,
+      "period": 4,
+      "best_accepted_bin": 64,
+      "accepted_probability": 0.4999999999999999,
+      "max_spectrum_error": 5.551115123125783e-17,
+      "probabilities": [
+        0.24999999999999994,
+        5.231111898427872e-34,
+        8.933523872845863e-34,
+        1.141722850653342e-34,
+        5.03319426478839e-35,
+        3.3981838142073244e-35,
+        6.76474168674448e-35,
+        4.561286496916643e-35,
+        4.409926405218739e-35,
+        2.381399069416921e-35,
+        1.5713737993650658e-35,
+        2.409144851442894e-35,
+        5.105631393350023e-35,
+        8.280515376231174e-36,
+        1.9238604132061265e-35,
+        1.578645707035117e-35,
+        2.4667788201079484e-37,
+        7.862563801204782e-36,
+        3.903178032651914e-36,
+        9.183236195237173e-36,
+        2.583005108879289e-36,
+        6.588257979975016e-36,
+        1.2248185175650964e-35,
+        5.7032575029704966e-36,
+        1.0248808784341558e-37,
+        2.405628323913881e-36,
+        5.777848104109495e-36,
+        6.16596429236219e-36,
+        4.067291864963338e-36,
+        2.5624351076584717e-36,
+        7.472086801184784e-36,
+        3.167263488447405e-36,
+        4.4292253272135695e-38,
+        5.612546099469002e-36,
+        9.19010065007074e-36,
+        1.2336405140574241e-36,
+        1.707331262006303e-35,
+        2.1799259155251927e-36,
+        6.323620219434392e-36,
+        1.790433155989329e-36,
+        1.11361967172415e-35,
+        3.395227322022554e-36,
+        8.837784694621167e-36,
+        6.470955246473482e-36,
+        2.473405588433655e-35,
+        6.783131581089352e-36,
+        1.5835679043626035e-35,
+        8.62685364062097e-36,
+        2.466778820107946e-37,
+        1.333615507747989e-35,
+        1.249504807609134e-35,
+        6.596283724359845e-36,
+        1.3321394986118363e-35,
+        1.7555750828466307e-35,
+        2.2515856218438475e-35,
+        4.801845159854232e-35,
+        1.3387785703853509e-36,
+        3.511416126373196e-35,
+        2.7011681031930375e-35,
+        2.801430948261752e-35,
+        5.560037166082117e-34,
+        1.8635318525037252e-34,
+        6.361010297185619e-34,
+        1.5517477889499317e-33,
+        0.24999999999999994,
+        5.231111898427872e-34,
+        8.933523872845863e-34,
+        1.141722850653342e-34,
+        5.03319426478839e-35,
+        3.3981838142073244e-35,
+        6.76474168674448e-35,
+        4.561286496916643e-35,
+        4.409926405218739e-35,
+        2.381399069416921e-35,
+        1.5713737993650658e-35,
+        2.409144851442894e-35,
+        5.105631393350023e-35,
+        8.280515376231174e-36,
+        1.9238604132061265e-35,
+        1.578645707035117e-35,
+        2.4667788201079484e-37,
+        7.862563801204782e-36,
+        3.903178032651914e-36,
+        9.183236195237173e-36,
+        2.583005108879289e-36,
+        6.588257979975016e-36,
+        1.2248185175650964e-35,
+        5.7032575029704966e-36,
+        1.0248808784341558e-37,
+        2.405628323913881e-36,
+        5.777848104109495e-36,
+        6.16596429236219e-36,
+        4.067291864963338e-36,
+        2.5624351076584717e-36,
+        7.472086801184784e-36,
+        3.167263488447405e-36,
+        4.4292253272135695e-38,
+        5.612546099469002e-36,
+        9.19010065007074e-36,
+        1.2336405140574241e-36,
+        1.707331262006303e-35,
+        2.1799259155251927e-36,
+        6.323620219434392e-36,
+        1.790433155989329e-36,
+        1.11361967172415e-35,
+        3.395227322022554e-36,
+        8.837784694621167e-36,
+        6.470955246473482e-36,
+        2.473405588433655e-35,
+        6.783131581089352e-36,
+        1.5835679043626035e-35,
+        8.62685364062097e-36,
+        2.466778820107946e-37,
+        1.333615507747989e-35,
+        1.249504807609134e-35,
+        6.596283724359845e-36,
+        1.3321394986118363e-35,
+        1.7555750828466307e-35,
+        2.2515856218438475e-35,
+        4.801845159854232e-35,
+        1.3387785703853509e-36,
+        3.511416126373196e-35,
+        2.7011681031930375e-35,
+        2.801430948261752e-35,
+        5.560037166082117e-34,
+        1.8635318525037252e-34,
+        6.361010297185619e-34,
+        1.5517477889499317e-33,
+        0.24999999999999994,
+        5.231111898427872e-34,
+        8.933523872845863e-34,
+        1.141722850653342e-34,
+        5.03319426478839e-35,
+        3.3981838142073244e-35,
+        6.76474168674448e-35,
+        4.561286496916643e-35,
+        4.409926405218739e-35,
+        2.381399069416921e-35,
+        1.5713737993650658e-35,
+        2.409144851442894e-35,
+        5.105631393350023e-35,
+        8.280515376231174e-36,
+        1.9238604132061265e-35,
+        1.578645707035117e-35,
+        2.4667788201079484e-37,
+        7.862563801204782e-36,
+        3.903178032651914e-36,
+        9.183236195237173e-36,
+        2.583005108879289e-36,
+        6.588257979975016e-36,
+        1.2248185175650964e-35,
+        5.7032575029704966e-36,
+        1.0248808784341558e-37,
+        2.405628323913881e-36,
+        5.777848104109495e-36,
+        6.16596429236219e-36,
+        4.067291864963338e-36,
+        2.5624351076584717e-36,
+        7.472086801184784e-36,
+        3.167263488447405e-36,
+        4.4292253272135695e-38,
+        5.612546099469002e-36,
+        9.19010065007074e-36,
+        1.2336405140574241e-36,
+        1.707331262006303e-35,
+        2.1799259155251927e-36,
+        6.323620219434392e-36,
+        1.790433155989329e-36,
+        1.11361967172415e-35,
+        3.395227322022554e-36,
+        8.837784694621167e-36,
+        6.470955246473482e-36,
+        2.473405588433655e-35,
+        6.783131581089352e-36,
+        1.5835679043626035e-35,
+        8.62685364062097e-36,
+        2.466778820107946e-37,
+        1.333615507747989e-35,
+        1.249504807609134e-35,
+        6.596283724359845e-36,
+        1.3321394986118363e-35,
+        1.7555750828466307e-35,
+        2.2515856218438475e-35,
+        4.801845159854232e-35,
+        1.3387785703853509e-36,
+        3.511416126373196e-35,
+        2.7011681031930375e-35,
+        2.801430948261752e-35,
+        5.560037166082117e-34,
+        1.8635318525037252e-34,
+        6.361010297185619e-34,
+        1.5517477889499317e-33,
+        0.24999999999999994,
+        5.231111898427872e-34,
+        8.933523872845863e-34,
+        1.141722850653342e-34,
+        5.03319426478839e-35,
+        3.3981838142073244e-35,
+        6.76474168674448e-35,
+        4.561286496916643e-35,
+        4.409926405218739e-35,
+        2.381399069416921e-35,
+        1.5713737993650658e-35,
+        2.409144851442894e-35,
+        5.105631393350023e-35,
+        8.280515376231174e-36,
+        1.9238604132061265e-35,
+        1.578645707035117e-35,
+        2.4667788201079484e-37,
+        7.862563801204782e-36,
+        3.903178032651914e-36,
+        9.183236195237173e-36,
+        2.583005108879289e-36,
+        6.588257979975016e-36,
+        1.2248185175650964e-35,
+        5.7032575029704966e-36,
+        1.0248808784341558e-37,
+        2.405628323913881e-36,
+        5.777848104109495e-36,
+        6.16596429236219e-36,
+        4.067291864963338e-36,
+        2.5624351076584717e-36,
+        7.472086801184784e-36,
+        3.167263488447405e-36,
+        4.4292253272135695e-38,
+        5.612546099469002e-36,
+        9.19010065007074e-36,
+        1.2336405140574241e-36,
+        1.707331262006303e-35,
+        2.1799259155251927e-36,
+        6.323620219434392e-36,
+        1.790433155989329e-36,
+        1.11361967172415e-35,
+        3.395227322022554e-36,
+        8.837784694621167e-36,
+        6.470955246473482e-36,
+        2.473405588433655e-35,
+        6.783131581089352e-36,
+        1.5835679043626035e-35,
+        8.62685364062097e-36,
+        2.466778820107946e-37,
+        1.333615507747989e-35,
+        1.249504807609134e-35,
+        6.596283724359845e-36,
+        1.3321394986118363e-35,
+        1.7555750828466307e-35,
+        2.2515856218438475e-35,
+        4.801845159854232e-35,
+        1.3387785703853509e-36,
+        3.511416126373196e-35,
+        2.7011681031930375e-35,
+        2.801430948261752e-35,
+        5.560037166082117e-34,
+        1.8635318525037252e-34,
+        6.361010297185619e-34,
+        1.5517477889499317e-33
+      ]
+    }
+  ]
+}</pre></details>
+<details><summary>Inspect the original Windows timings</summary><pre>{
+  "scope": "Single-thread CPU, first label of one prespecified nonsquare semiprime; includes all preparation.",
+  "timing": "One warmup at 10007^2 per method. Three single calls per method in alternating order.",
+  "python": "3.14.0 (tags/v3.14.0:ebf955d, Oct  7 2025, 10:15:03) [MSC v.1944 64 bit (AMD64)]",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "cpu": "Intel64 Family 6 Model 191 Stepping 2, GenuineIntel",
+  "cases": [
+    {
+      "n_decimal": "13000001010000007",
+      "least_prime": 100000007,
+      "samples_ms": {
+        "odd_trial": [
+          1532.8648,
+          4223.6152,
+          4104.4684
+        ],
+        "shifted_blocks": [
+          2231.2507,
+          4169.2878,
+          3784.7309
+        ]
+      },
+      "median_ms": {
+        "odd_trial": 4104.4684,
+        "shifted_blocks": 3784.7309
+      },
+      "trial_ms_over_blocks_ms": 1.0844809072158867,
+      "q": 130000001,
+      "sqrt_floor": 114017546,
+      "q_selection": "least prime &gt;= 130000000",
+      "primality_check": "trial division to inclusive integer square roots of p and q"
+    }
+  ]
+}</pre></details>
+</section><footer><a href="https://github.com/hypatiaa/factorial-oracle">Factorial Oracle source repository</a></footer></main></body></html>

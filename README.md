@@ -1,5 +1,7 @@
 # The Factorial Oracle of Robin Miller (saphir) and the centered Fourier comb
 
+[Read the first-factor benchmark and PennyLane audit](https://hypatiaa.github.io/factorial-oracle/), including both machines’ timings, the four period measurements, and the replay source.
+
 The original two points in the GeoGebra file are exactly the first and second teeth of the two-tooth comb when the comb uses the file’s shell and common amplitude. Their sum is the endpoint of its ordered walk. The proof allows any real spin parameter $s$. The saved GeoGebra slider advances $s$ in steps of one.
 
 ## Source and conventions
