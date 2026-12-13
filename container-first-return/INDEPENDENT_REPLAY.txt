@@ -1,0 +1,99 @@
+Independent FVLT container replay | Scout | 2026-12-13
+Lean (version 4.34.1, x86_64-unknown-linux-gnu, commit 5045d0056413266e57c625dcd7c365b10e377c52, Release)
+Mathlib d13f23b723b8a846827a245b89c10fc7d3f11612
+
+PASS six original source hashes before and after replay
+PASS compile FVLT.Container and FVLT.ContainerPhase at trust 0 with warnings as errors
+PASS serial leanchecker on both freshly built FVLT modules
+PASS 24/24 named declaration types and axiom reports, with only standard Lean axioms
+PASS supplied verify.sh in separate output
+PASS fresh transitive kernel replay of FVLT.ContainerPhase using compiled imports
+
+Mathlib and its pinned dependencies were imported from cached oleans. The two FVLT
+modules were built from source. A fresh transitive kernel replay, where completed,
+checks the compiled imports and does not rebuild Mathlib from source.
+
+Source hashes checked on Scout (before and after)
+FVLT/Container.lean: OK
+FVLT/ContainerPhase.lean: OK
+README.md: OK
+verify.sh: OK
+CHECKS.txt: OK
+From_Modular_Turns_to_the_Farey_Helix_2019-2023.md: OK
+
+Independent declaration types and axioms
+FVLT.Container.period_pos {N : ℕ} (h : 0 < N) (a : ℕ) : 0 < FVLT.Container.period N a
+'FVLT.Container.period_pos' depends on axioms: [propext, Classical.choice, Quot.sound]
+FVLT.Container.period_formula {N : ℕ} (h : 0 < N) (a : ℕ) : FVLT.Container.period N a = N / N.gcd a
+'FVLT.Container.period_formula' depends on axioms: [propext, Classical.choice, Quot.sound]
+FVLT.Container.returns {N : ℕ} (a t : ℕ) : N ∣ t * a ↔ FVLT.Container.period N a ∣ t
+'FVLT.Container.returns' depends on axioms: [propext, Classical.choice, Quot.sound]
+FVLT.Container.first_return {N : ℕ} (h : 0 < N) (a : ℕ) (x : ZMod N) :
+  IsLeast {t | 0 < t ∧ x + t • ↑a = x} (FVLT.Container.period N a)
+'FVLT.Container.first_return' depends on axioms: [propext, Classical.choice, Quot.sound]
+FVLT.Container.partition_size {N : ℕ} (h : 0 < N) (a : ℕ) : N = FVLT.Container.cycles N a * FVLT.Container.period N a
+'FVLT.Container.partition_size' depends on axioms: [propext, Classical.choice, Quot.sound]
+FVLT.Container.cycles_formula {N : ℕ} (h : 0 < N) (a : ℕ) : FVLT.Container.cycles N a = N.gcd a
+'FVLT.Container.cycles_formula' depends on axioms: [propext, Classical.choice, Quot.sound]
+FVLT.Container.recover {N : ℕ} (h : 0 < N) (a : ℕ) : N / FVLT.Container.period N a = N.gcd a
+'FVLT.Container.recover' depends on axioms: [propext, Classical.choice, Quot.sound]
+FVLT.Container.observed_factor {N : ℕ} (h : 0 < N) (a : ℕ) {T : ℕ} (obs : IsLeast {t | 0 < t ∧ N ∣ t * a} T) :
+  N / T = N.gcd a ∧ N = N / T * T
+'FVLT.Container.observed_factor' depends on axioms: [propext, Classical.choice, Quot.sound]
+FVLT.Container.proper_split {N : ℕ} (h : 0 < N) (a : ℕ) (lo : 1 < FVLT.Container.period N a)
+  (hi : FVLT.Container.period N a < N) :
+  1 < N / FVLT.Container.period N a ∧
+    N / FVLT.Container.period N a < N ∧ N = N / FVLT.Container.period N a * FVLT.Container.period N a
+'FVLT.Container.proper_split' depends on axioms: [propext, Classical.choice, Quot.sound]
+FVLT.Container.prime_exponents {N : ℕ} (h : 0 < N) (a : ℕ) :
+  N.factorization = (N / FVLT.Container.period N a).factorization + (FVLT.Container.period N a).factorization
+'FVLT.Container.prime_exponents' depends on axioms: [propext, Classical.choice, Quot.sound]
+FVLT.Container.scale {N : ℕ} (h : 0 < N) (a c : ℕ) (hc : 0 < c) :
+  FVLT.Container.period (c * N) (c * a) = FVLT.Container.period N a ∧
+    FVLT.Container.cycles (c * N) (c * a) = c * FVLT.Container.cycles N a
+'FVLT.Container.scale' depends on axioms: [propext, Classical.choice, Quot.sound]
+FVLT.Container.divisor_test {N : ℕ} (h : 0 < N) (d : ℕ) : N / FVLT.Container.period N d = d ↔ d ∣ N
+'FVLT.Container.divisor_test' depends on axioms: [propext, Classical.choice, Quot.sound]
+FVLT.Container.phase_return {N : ℕ} (h : 0 < N) (a t : ℕ) :
+  FVLT.Container.phase N a t = 1 ↔ FVLT.Container.period N a ∣ t
+'FVLT.Container.phase_return' depends on axioms: [propext, Classical.choice, Quot.sound]
+FVLT.Container.phase_orbit {N : ℕ} (a t : ℕ) : FVLT.Container.phase N a t = FVLT.Container.phase N a 1 ^ t
+'FVLT.Container.phase_orbit' depends on axioms: [propext, Classical.choice, Quot.sound]
+FVLT.Container.phase_first {N : ℕ} (h : 0 < N) (a : ℕ) :
+  IsLeast {t | 0 < t ∧ FVLT.Container.phase N a t = 1} (FVLT.Container.period N a)
+'FVLT.Container.phase_first' depends on axioms: [propext, Classical.choice, Quot.sound]
+FVLT.Container.scale_phase {N : ℕ} (h : 0 < N) (a c : ℕ) (hc : 0 < c) :
+  FVLT.Container.phase (c * N) (c * a) = FVLT.Container.phase N a
+'FVLT.Container.scale_phase' depends on axioms: [propext, Classical.choice, Quot.sound]
+FVLT.Container.spin_return {N : ℕ} (h : 0 < N) (a t : ℕ) :
+  FVLT.Container.spin N a t = 1 ↔ FVLT.Container.period (2 * N) a ∣ t
+'FVLT.Container.spin_return' depends on axioms: [propext, Classical.choice, Quot.sound]
+FVLT.Container.even_spin {N : ℕ} (a : ℕ) : FVLT.Container.spin N (2 * a) = FVLT.Container.phase N a
+'FVLT.Container.even_spin' depends on axioms: [propext, Classical.choice, Quot.sound]
+FVLT.Container.spin_recovery {N : ℕ} (h : 0 < N) (a : ℕ) {T : ℕ}
+  (obs : IsLeast {t | 0 < t ∧ FVLT.Container.spin N (2 * a) t = 1} T) : N / T = N.gcd a ∧ N = N / T * T
+'FVLT.Container.spin_recovery' depends on axioms: [propext, Classical.choice, Quot.sound]
+FVLT.Container.spin_any {N : ℕ} (h : 0 < N) (a : ℕ) {T : ℕ}
+  (obs : IsLeast {t | 0 < t ∧ FVLT.Container.spin N a t = 1} T) :
+  2 * N / T = (2 * N).gcd a ∧ N.gcd (2 * N / T) = N.gcd a
+'FVLT.Container.spin_any' depends on axioms: [propext, Classical.choice, Quot.sound]
+FVLT.Container.point_first {N : ℕ} (h : 0 < N) (a : ℕ) (R : ℂ) (hr : R ≠ 0) :
+  IsLeast {t | 0 < t ∧ R * FVLT.Container.spin N (2 * a) t = R} (FVLT.Container.period N a)
+'FVLT.Container.point_first' depends on axioms: [propext, Classical.choice, Quot.sound]
+FVLT.Container.vernier :
+  FVLT.Container.phase 35 5 = FVLT.Container.phase 7 1 ∧
+    FVLT.Container.period 35 5 = 7 ∧ FVLT.Container.cycles 35 5 = 5 ∧ FVLT.Container.cycles 7 1 = 1
+'FVLT.Container.vernier' depends on axioms: [propext, Classical.choice, Quot.sound]
+FVLT.Container.impossible_decoder : ¬∃ f, ∀ (n b : ℕ), 0 < n → f (FVLT.Container.phase n b) = n.gcd b
+'FVLT.Container.impossible_decoder' depends on axioms: [propext, Classical.choice, Quot.sound]
+FVLT.Container.boundary_cases :
+  FVLT.Container.period 1 0 = 1 ∧
+    FVLT.Container.period 35 0 = 1 ∧
+      FVLT.Container.period 25 9 = 25 ∧
+        FVLT.Container.period 70 5 = 14 ∧ FVLT.Container.period 12 6 = 2 ∧ FVLT.Container.period 12 18 = 2
+'FVLT.Container.boundary_cases' depends on axioms: [propext, Classical.choice, Quot.sound]
+
+Supplemental replay timing and exit status
+Elapsed (wall clock) time (h:mm:ss or m:ss): 3:02.61
+Maximum resident set size (kbytes): 2535328
+Exit status: 0

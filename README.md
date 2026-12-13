@@ -35,6 +35,28 @@ Write $u=e^{\pi i t_1s}$ and $x=t_2s/N$. The following declarations are in [Four
 
 These statements concern exact mathematical values. Verification of GeoGebra’s evaluator, the browser’s floating-point output, and the optional unequal-amplitude tilt lie outside the proof.
 
+## The container and first return
+
+The container is the original grid size $N=n_3$. For a step $a$ on that grid,
+the first positive return is $T=N/\gcd(N,a)$ and the number of distinct cycles
+is $N/T=\gcd(N,a)$. This is the return calculation used at the Oracle's
+factorial stride $a=k!$.
+
+The 35-tooth wheel stepping by 5 and the 7-tooth wheel stepping by 1 give the
+same normalized phase at every tick. Each returns in 7 steps, and their cycle
+counts are 5 and 1, respectively. The container size is the extra input that
+lets the Oracle turn a measured period into a divisor.
+
+In the original GeoGebra convention $e^{\pi i kt/N}$, use $k=2a$ for the
+same whole-tooth step. At $N=35$, $k=10$ returns in 7 steps and $k=5$ returns
+in 14 steps.
+
+[Lean package](container-first-return/) · [Independent Scout replay](container-first-return/INDEPENDENT_REPLAY.txt) · [Farey helix history and reconstruction](container-first-return/From_Modular_Turns_to_the_Farey_Helix_2019-2023.md)
+
+The container package has its own replay instructions and uses Lean 4.34.1
+with pinned Mathlib. Both modules and the fresh transitive kernel replay
+passed on Scout.
+
 ## Walking the divisor lattice in both directions
 
 [FactorPath.lean](FactorPath.lean) starts at a positive integer `N`. At each

@@ -1,0 +1,31 @@
+Lean (version 4.34.1, x86_64-unknown-linux-gnu, commit 5045d0056413266e57c625dcd7c365b10e377c52, Release)
+PASS compile FVLT.Container
+'FVLT.Container.period_pos' depends on axioms: [propext, Classical.choice, Quot.sound]
+'FVLT.Container.period_formula' depends on axioms: [propext, Classical.choice, Quot.sound]
+'FVLT.Container.returns' depends on axioms: [propext, Classical.choice, Quot.sound]
+'FVLT.Container.first_return' depends on axioms: [propext, Classical.choice, Quot.sound]
+'FVLT.Container.partition_size' depends on axioms: [propext, Classical.choice, Quot.sound]
+'FVLT.Container.cycles_formula' depends on axioms: [propext, Classical.choice, Quot.sound]
+'FVLT.Container.recover' depends on axioms: [propext, Classical.choice, Quot.sound]
+'FVLT.Container.observed_factor' depends on axioms: [propext, Classical.choice, Quot.sound]
+'FVLT.Container.proper_split' depends on axioms: [propext, Classical.choice, Quot.sound]
+'FVLT.Container.prime_exponents' depends on axioms: [propext, Classical.choice, Quot.sound]
+'FVLT.Container.scale' depends on axioms: [propext, Classical.choice, Quot.sound]
+'FVLT.Container.divisor_test' depends on axioms: [propext, Classical.choice, Quot.sound]
+replaying FVLT.Container
+PASS replay FVLT.Container
+PASS compile FVLT.ContainerPhase
+'FVLT.Container.phase_return' depends on axioms: [propext, Classical.choice, Quot.sound]
+'FVLT.Container.phase_orbit' depends on axioms: [propext, Classical.choice, Quot.sound]
+'FVLT.Container.phase_first' depends on axioms: [propext, Classical.choice, Quot.sound]
+'FVLT.Container.scale_phase' depends on axioms: [propext, Classical.choice, Quot.sound]
+'FVLT.Container.spin_return' depends on axioms: [propext, Classical.choice, Quot.sound]
+'FVLT.Container.even_spin' depends on axioms: [propext, Classical.choice, Quot.sound]
+'FVLT.Container.spin_recovery' depends on axioms: [propext, Classical.choice, Quot.sound]
+'FVLT.Container.spin_any' depends on axioms: [propext, Classical.choice, Quot.sound]
+'FVLT.Container.point_first' depends on axioms: [propext, Classical.choice, Quot.sound]
+'FVLT.Container.vernier' depends on axioms: [propext, Classical.choice, Quot.sound]
+'FVLT.Container.impossible_decoder' depends on axioms: [propext, Classical.choice, Quot.sound]
+'FVLT.Container.boundary_cases' depends on axioms: [propext, Classical.choice, Quot.sound]
+replaying FVLT.ContainerPhase
+PASS replay FVLT.ContainerPhase
